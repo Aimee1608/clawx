@@ -1,5 +1,6 @@
 import { log } from './logger.js'
 import type { TmuxSessionStore, TmuxSessionEntry } from './tmux-session-store.js'
+import type { AgentKind } from './agent-backend.js'
 
 /**
  * Coarse REPL state inferred from a tmux pane capture. The claude REPL
@@ -23,7 +24,7 @@ export type ReplState =
  * capture (not just the tail) because claude renders dialogs a few lines
  * above the status footer.
  */
-export function classifyReplState(capture: string): ReplState {
+export function classifyReplState(capture: string, agentKind: AgentKind = 'claude'): ReplState {
   const t = capture
   // Rate-limit: claude hit the usage cap and is blocking on a choice.
   if (/rate-limit-options|Stop and wait for limit to reset/i.test(t)) {
@@ -34,6 +35,12 @@ export function classifyReplState(capture: string): ReplState {
   // "Esc to cancel" + "Enter to confirm/select" footer is the marker.
   if (/Esc to cancel/i.test(t) && /Enter to (confirm|select|continue|submit)/i.test(t)) {
     return 'dialog'
+  }
+  if (agentKind === 'antigravity') {
+    const footer = t.trimEnd().split('\n').slice(-8).join('\n')
+    if (/esc to cancel|alt\+m to send immediately|press up to edit queued messages/i.test(footer)) return 'generating'
+    if (/\? for shortcuts/i.test(footer)) return 'idle'
+    return 'unknown'
   }
   // Actively generating: claude prints "esc to interrupt" while streaming.
   if (/esc to interrupt/i.test(t)) {

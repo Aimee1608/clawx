@@ -2,6 +2,22 @@ import { describe, expect, it, vi } from 'vitest'
 import { classifyReplState, createReplWatchdog } from './repl-watchdog.js'
 import type { TmuxSessionEntry, TmuxSessionStore } from './tmux-session-store.js'
 
+describe('Antigravity 状态识别', () => {
+  it('识别忙碌、排队、空闲与确认对话框', () => {
+    expect(classifyReplState('>\nesc to cancel  accept-edits · Gemini 4 Neon · high', 'antigravity')).toBe('generating')
+    expect(classifyReplState('▸ 看图 (alt+m to send immediately)\n>', 'antigravity')).toBe('generating')
+    expect(classifyReplState('▸ 看图\n>\nPress up to edit queued messages', 'antigravity')).toBe('generating')
+    expect(classifyReplState('>\n? for shortcuts  accept-edits · Gemini 4 Neon · high', 'antigravity')).toBe('idle')
+    expect(classifyReplState('Enter to confirm · Esc to cancel', 'antigravity')).toBe('dialog')
+  })
+
+  it('不把历史正文中的取消提示当作忙碌状态', () => {
+    const capture = 'esc to cancel\n' + '历史正文\n'.repeat(12) + '>\n? for shortcuts'
+    expect(classifyReplState(capture, 'antigravity')).toBe('idle')
+    expect(classifyReplState('esc to cancel', 'claude')).toBe('unknown')
+  })
+})
+
 describe('Claude error recovery', () => {
   const entry: TmuxSessionEntry = { sessionId: 'claude-test', agentKind: 'claude',
     tmuxName: 'test', cwd: '/tmp', createdAt: '2026-11-04T00:00:00Z' }

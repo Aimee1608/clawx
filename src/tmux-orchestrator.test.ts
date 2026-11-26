@@ -192,7 +192,7 @@ describe('投递确认 watchdog', () => {
       agentKind: 'claude',
       createdAt: new Date().toISOString(),
     } as any)
-    return { orch, warned }
+    return { orch, warned, mgr, store }
   }
 
   it('turn-done 兜底:turn-start 丢了也不该警告已被回复的消息', async () => {
@@ -219,6 +219,33 @@ describe('投递确认 watchdog', () => {
     await vi.advanceTimersByTimeAsync(10_000)
     expect(warned).toHaveLength(1)
     expect(warned[0]!.text).toBe('hi')
+  })
+
+  it.each(['esc to cancel', 'Press up to edit queued messages'])('agy 排队不会被补 Enter 或误报失败：%s', async (footer) => {
+    const { orch, warned, mgr, store } = makeSendOrch()
+    store.upsert({ ...store.get('sid-1')!, agentKind: 'antigravity' })
+    mgr.capturePane = async () => `▸ 继续处理图片\n>\n${footer}  accept-edits · Gemini 4 Neon · high`
+    const sendKeys = vi.spyOn(mgr, 'sendKeys')
+    await orch.send('sid-1', '继续处理图片', 'lark')
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(sendKeys).toHaveBeenCalledTimes(1)
+    expect(warned).toEqual([])
+    expect(await orch.peekReplState('sid-1')).toBe('generating')
+    orch.confirmTurnStarted('sid-1')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(warned).toEqual([])
+  })
+
+  it('agy 回到空闲后，仍未提交的输入会重试并告警', async () => {
+    const { orch, warned, mgr, store } = makeSendOrch()
+    store.upsert({ ...store.get('sid-1')!, agentKind: 'antigravity' })
+    mgr.capturePane = async () => '>\nesc to cancel  accept-edits · Gemini 4 Neon · high'
+    await orch.send('sid-1', 'hi', 'lark')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(warned).toEqual([])
+    mgr.capturePane = async () => '> hi\n? for shortcuts  accept-edits · Gemini 4 Neon · high'
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(warned).toHaveLength(1)
   })
 })
 

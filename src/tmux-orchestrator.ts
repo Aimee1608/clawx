@@ -484,7 +484,7 @@ export function createTmuxOrchestrator(
     const STUCK_DEADLINE_MS = 20 * 60_000
     let replState = 'unknown'
     try {
-      replState = classifyReplState(await mgr.capturePane({ name: p.tmuxName, lines: 80 }))
+      replState = classifyReplState(await mgr.capturePane({ name: p.tmuxName, lines: 80 }), store.get(sessionId)?.agentKind)
     } catch {
       /* capture failed — fall through to the normal retry/warn path */
     }
@@ -859,7 +859,7 @@ export function createTmuxOrchestrator(
       const entry = store.get(sessionId)
       if (!entry) return ''
       try {
-        return classifyReplState(await mgr.capturePane({ name: entry.tmuxName, lines: 80 }))
+        return classifyReplState(await mgr.capturePane({ name: entry.tmuxName, lines: 80 }), entry.agentKind)
       } catch {
         return ''
       }

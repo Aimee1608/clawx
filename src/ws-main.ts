@@ -378,7 +378,7 @@ interface ExtractedMessage {
   imageKeys: string[]
 }
 
-function extractText(msg: {
+export function extractText(msg: {
   message_type: string
   content: string
 }): ExtractedMessage {

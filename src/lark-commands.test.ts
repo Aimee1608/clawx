@@ -44,7 +44,26 @@ describe('parseNewSoloCommand', () => {
   })
 })
 
-const { buildImagePrompt } = await import('./ws-main.js')
+const { buildImagePrompt, extractText } = await import('./ws-main.js')
+
+describe('飞书图文消息', () => {
+  it('保留同一条 post 中的图片与文字，组成一条 agent 输入', () => {
+    const content = [[{ tag: 'img', image_key: 'img_example', width: 890, height: 1050 }],
+      [{ tag: 'text', text: '请结合截图精简文字', style: [] }]]
+    const extracted = extractText({ message_type: 'post', content: JSON.stringify({ title: '', content, content_v2: content }) })
+    expect(extracted).toEqual({ text: '请结合截图精简文字', imageKeys: ['img_example'] })
+    expect(buildImagePrompt(['/imgs/example.jpg'], extracted.text)).toBe('@/imgs/example.jpg 请结合截图精简文字')
+  })
+
+  it('保留多张图片与正文的顺序', () => {
+    const extracted = extractText({ message_type: 'post', content: JSON.stringify({ content: [
+      [{ tag: 'text', text: '比较两张图' }],
+      [{ tag: 'img', image_key: 'first' }, { tag: 'img', image_key: 'second' }],
+      [{ tag: 'text', text: '只回答差异' }],
+    ] }) })
+    expect(extracted).toEqual({ text: '比较两张图\n只回答差异', imageKeys: ['first', 'second'] })
+  })
+})
 
 describe('buildImagePrompt', () => {
   it('纯图片时末尾留空格,否则 @ 补全菜单吞掉 Enter', () => {
