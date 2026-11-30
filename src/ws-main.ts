@@ -27,6 +27,7 @@ import { agentDisplayName } from './agent-backend.js'
 import { locateCodexSession, readCodexMessagesFromRaw, hasCompletedCodexTurn } from './codex-sessions.js'
 import { classifySessionStateFromFile } from './claude-sessions.js'
 import { createClaudeQuotaClient } from './claude-quota.js'
+import { createAntigravityQuotaClient } from './antigravity-quota.js'
 
 /** Lark content-audit error: message body contains PII / sensitive
  * data the Lark DLP flagged (e.g. email addresses, phone numbers,
@@ -449,6 +450,7 @@ function stripMentions(text: string, mentions?: Array<{ key?: string; name?: str
 export async function runWs(overrides: CliOverrides = {}): Promise<void> {
   const cfg = loadWsConfig(overrides)
   const claudeQuota = createClaudeQuotaClient(loadUserConfigFile().claudeQuota)
+  const antigravityQuota = createAntigravityQuotaClient({ command: cfg.antigravityCmd })
   log.info('ws-main starting', {
     appId: cfg.appId,
     machineName: cfg.machineName,
@@ -584,7 +586,8 @@ export async function runWs(overrides: CliOverrides = {}): Promise<void> {
             : trimmed.startsWith('⚠️')
               ? 'warning'
               : 'normal'
-          const quotaSummary = (entry.agentKind ?? 'claude') === 'claude' ? await claudeQuota.signature() : undefined
+          const quotaSummary = entry.agentKind === 'antigravity' ? await antigravityQuota.signature(model)
+            : (entry.agentKind ?? 'claude') === 'claude' ? await claudeQuota.signature() : undefined
           await postWithRetry(
             (body) =>
               larkThread.postCardInThread({
