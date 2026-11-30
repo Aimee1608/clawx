@@ -18,7 +18,7 @@ const quota = {
 describe('Antigravity quota signatures', () => {
   it('将官方额度比例和重置时间写入最终回复签名', () => {
     const signature = formatAntigravityQuota(quota, 'gemini-4-neon-high', now)
-    expect(signature).toBe('剩余额度：5h 72.83%（3小时34分后重置） / 周14.14%')
+    expect(signature).toBe('剩余额度：5h 72.83%（3小时34分后重置） / 周14.14%（12月3日 15:01 北京时间重置）')
     const card = buildBotReplyCard({ text: '处理完成', agentKind: 'antigravity', model: 'gemini-4-neon-high', quotaSummary: signature }) as any
     expect(card.body.elements[0].content).toBe('处理完成')
     expect(card.body.elements.at(-1).content).toContain(`Antigravity · gemini-4-neon-high\n${signature}`)
@@ -36,7 +36,7 @@ describe('Antigravity quota signatures', () => {
     expect(formatAntigravityQuota({ 'gemini-5h': { remaining_fraction: 1.1 }, 'gemini-weekly': { disabled: true } }, 'gemini', now))
       .toBe('剩余额度：5h 未知 / 周不可用')
     expect(formatAntigravityQuota(quota, 'gemini', Date.parse('2026-11-30T14:00:00Z')))
-      .toBe('剩余额度：5h 待刷新（重置时间待刷新） / 周14.14%')
+      .toBe('剩余额度：5h 待刷新（重置时间待刷新） / 周14.14%（12月3日 15:01 北京时间重置）')
     expect(formatAntigravityQuota({ 'gemini-5h': { remaining_fraction: 0 } }, 'gemini', now))
       .toBe('剩余额度：5h 0% / 周未知')
   })

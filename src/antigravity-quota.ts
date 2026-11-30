@@ -33,13 +33,25 @@ function resetIn(bucket: QuotaBucket | undefined, now: number): string {
   return `（${hours ? `${hours}小时${minutes % 60}分` : `${minutes}分钟`}后重置）`
 }
 
+function resetAt(bucket: QuotaBucket | undefined, now: number): string {
+  const reset = Date.parse(bucket?.reset_time ?? '')
+  if (!Number.isFinite(reset) || reset <= 0 || bucket?.disabled) return ''
+  if (reset <= now) return '（重置时间待刷新）'
+  const parts = new Intl.DateTimeFormat('zh-CN', {
+    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).formatToParts(reset)
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return `（${values.month}月${values.day}日 ${values.hour}:${values.minute} 北京时间重置）`
+}
+
 export function formatAntigravityQuota(quota: AntigravityQuota, model?: string, now = Date.now()): string {
   const group = /^(claude|gpt)/i.test(model ?? '') ? '3p' : /^gemini/i.test(model ?? '') ? 'gemini' : undefined
   if (!group) return '额度暂不可用'
   const fiveHour = quota[`${group}-5h`]
   const weekly = quota[`${group}-weekly`]
   if (!fiveHour && !weekly) return '额度暂不可用'
-  return `剩余额度：5h ${remaining(fiveHour, now)}${resetIn(fiveHour, now)} / 周${remaining(weekly, now)}`
+  return `剩余额度：5h ${remaining(fiveHour, now)}${resetIn(fiveHour, now)} / 周${remaining(weekly, now)}${resetAt(weekly, now)}`
 }
 
 const shQ = (value: string) => `'${value.replace(/'/g, "'\\''")}'`
