@@ -30,7 +30,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { ensureProxyEnv } from './proxy-env.js'
-import { resolveNewSessionAgent } from './config.js'
+import { resolveNewSessionAgentSelection } from './config.js'
 import { isValidEffort, EFFORT_LEVELS } from './agent-backend.js'
 
 export interface CliOverrides {
@@ -102,6 +102,7 @@ function printUsage(): void {
       '  xclaw install-tmux-hook             Register the Stop hook in',
       '                                          ~/.claude/settings.json',
       '  xclaw solo --agent antigravity [cwd] Start an Antigravity (agy) session.',
+      '  xclaw solo --agent codex:<profile> [cwd] Start Codex with a named profile (or agentAliases entry).',
       '  xclaw install-antigravity-hook     Register Antigravity callbacks.',
       '  xclaw install-codex-hook            Register Codex hooks in ~/.codex/hooks.json',
       '  xclaw web                           Open web UI in browser',
@@ -268,11 +269,12 @@ async function main(): Promise<void> {
       const resumeUuid = typeof values.resume === 'string' ? values.resume : undefined
       const label = typeof values.label === 'string' ? values.label : undefined
       const group = typeof values.group === 'string' ? values.group : undefined
-      const agent = resolveNewSessionAgent(values.agent)
-      if (!agent) {
-        process.stderr.write('Unknown --agent. Use `claude`, `codex` or `antigravity` (`agy`).\n')
+      const selection = resolveNewSessionAgentSelection(values.agent)
+      if (!selection) {
+        process.stderr.write('Unknown --agent. Use `claude`, `codex`, `codex:<profile>`, `antigravity` (`agy`), or a configured agentAlias.\n')
         process.exit(2)
       }
+      const { agentKind: agent, codexProfile, agentAlias } = selection
       // --effort: claude adaptive-reasoning depth for this session only.
       let effort = typeof values.effort === 'string' ? values.effort.trim() : undefined
       if (effort) {
@@ -285,7 +287,7 @@ async function main(): Promise<void> {
           effort = undefined
         }
       }
-      await mod.runTmux({ cwd, resumeUuid, label, group, agent, effort })
+      await mod.runTmux({ cwd, resumeUuid, label, group, agent, codexProfile, agentAlias, effort })
       return
     }
     case 'room': {

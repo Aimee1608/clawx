@@ -592,7 +592,7 @@ export async function runWs(overrides: CliOverrides = {}): Promise<void> {
             (body) =>
               larkThread.postCardInThread({
                 rootMessageId: entry.rootMessageId!,
-                card: buildBotReplyCard({ text: body, kind, agentKind: entry.agentKind ?? 'claude', model, cwd: entry.cwd, quotaSummary }),
+                card: buildBotReplyCard({ text: body, kind, agentKind: entry.agentKind ?? 'claude', codexProfile: entry.codexProfile, model, cwd: entry.cwd, quotaSummary }),
               }),
             assistantText,
           )
@@ -1245,6 +1245,8 @@ async function handleNewTmuxCommand(opts: {
         tmuxName: entry.tmuxName,
         claudeUuid: entry.claudeUuid,
         agentKind: entry.agentKind,
+        codexProfile: entry.codexProfile,
+        agentAlias: entry.agentAlias,
         agentSessionId: entry.agentSessionId,
         label: opts.label,
         creator: 'lark',
@@ -1283,7 +1285,7 @@ async function handleNewTmuxCommand(opts: {
     ``,
     `**终端 attach**: \`tmux attach -t ${entry.tmuxName}\``,
     `**话题已建好**, 直接在话题里发消息即可继续对话。`,
-    `${agentDisplayName(entry.agentKind)} 答完一轮会自动回到话题里。`,
+    `${agentDisplayName(entry.agentKind, entry.codexProfile)} 答完一轮会自动回到话题里。`,
   ].join('\n')
 }
 

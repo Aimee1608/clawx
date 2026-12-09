@@ -308,3 +308,61 @@ describe('发送不带 Ctrl-U(clearFirst 已停用)', () => {
     expect(nudge!.clearFirst).toBeFalsy()
   })
 })
+
+describe('codexProfile 启动与续接', () => {
+  it('launches codex with -p profile and preserves codexProfile and agentAlias on resume', async () => {
+    const cmds: string[] = []
+    let alive = true
+    const mgr = {
+      async newSession(o: { cmd: string }) {
+        cmds.push(o.cmd)
+        alive = true
+      },
+      async hasSession() {
+        return alive
+      },
+      async killSession() {
+        alive = false
+      },
+      async sendKeys() {},
+      async sendKey() {},
+      async capturePane() {
+        return '› Ask Codex to do anything\n  custom-model-2.1 high · /tmp'
+      },
+      async listSessions() {
+        return []
+      },
+      async setSessionOption() {},
+      async renameWindow() {},
+    }
+    const store = new TmuxSessionStore({ persistPath: tmpFile })
+    const orch = createTmuxOrchestrator({ store, mgr: mgr as any, codexCmd: 'codex' })
+
+    const createPromise = orch.create({
+      sessionId: 'sid-profile',
+      cwd: '/tmp',
+      agentKind: 'codex',
+      codexProfile: 'work',
+      agentAlias: 'codex-work',
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    const entry = await createPromise
+    expect(entry.codexProfile).toBe('work')
+    expect(entry.agentAlias).toBe('codex-work')
+    expect(cmds[0]).toContain("exec 'codex' -p 'work' -c check_for_update_on_startup=false --cd '/tmp'")
+
+    store.patch('sid-profile', { agentSessionId: '01a25951-0000-0000-0000-000000000001' })
+    alive = false
+    const resumePromise = orch.create({
+      sessionId: 'sid-profile',
+      cwd: '/tmp',
+      agentKind: 'codex',
+      resumeUuid: '01a25951-0000-0000-0000-000000000001',
+    })
+    await vi.advanceTimersByTimeAsync(5_000)
+    const resumed = await resumePromise
+    expect(resumed.codexProfile).toBe('work')
+    expect(resumed.agentAlias).toBe('codex-work')
+    expect(cmds[1]).toContain("exec 'codex' -p 'work' -c check_for_update_on_startup=false resume '01a25951-0000-0000-0000-000000000001'")
+  })
+})

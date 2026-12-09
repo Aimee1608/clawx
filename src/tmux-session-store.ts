@@ -32,6 +32,8 @@ export interface TmuxSessionEntry {
   cwd: string
   /** Agent running inside the tmux pane. Missing means legacy Claude. */
   agentKind?: AgentKind
+  codexProfile?: string
+  agentAlias?: string
   /** Generic agent session id. For Claude this equals `claudeUuid`; for
    * Codex this is `session_meta.payload.id` from ~/.codex/sessions. */
   agentSessionId?: string

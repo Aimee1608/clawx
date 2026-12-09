@@ -1,7 +1,13 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { normalizeAgentKind, type AgentKind } from './agent-backend.js'
+import {
+  normalizeAgentKind,
+  normalizeCodexProfile,
+  parseAgentSelection,
+  type AgentKind,
+  type AgentSelection,
+} from './agent-backend.js'
 import type { ClaudeQuotaConfig } from './claude-quota.js'
 
 /**
@@ -25,9 +31,15 @@ import type { ClaudeQuotaConfig } from './claude-quota.js'
  *   CLAWX_DISABLE_PROXY_INJECT     ('1' = skip the proxy normalizer)
  */
 
+export interface AgentAliasConfig {
+  agent: AgentKind
+  codexProfile?: string
+}
+
 /** Shape of `~/.config/clawx/config.json`. All fields optional. */
 export interface UserConfigFile {
   defaultAgent?: AgentKind
+  agentAliases?: Record<string, AgentAliasConfig>
   claudeCwd?: string
   claudeCmd?: string
   codexCmd?: string
@@ -185,4 +197,26 @@ export function getDefaultAgent(): AgentKind {
 export function resolveNewSessionAgent(value: unknown): AgentKind | null {
   if (value === undefined || value === null || value === '') return getDefaultAgent()
   return normalizeAgentKind(value)
+}
+
+export function resolveNewSessionAgentSelection(value: unknown): AgentSelection | null {
+  if (value === undefined || value === null || value === '') return { agentKind: getDefaultAgent() }
+  const direct = parseAgentSelection(value)
+  if (direct) return direct
+  if (typeof value !== 'string') return null
+  const key = value.trim()
+  const aliases = loadUserConfigFile().agentAliases
+  if (!aliases || typeof aliases !== 'object') return null
+  const entry = Object.entries(aliases).find(([name]) => name.trim().toLowerCase() === key.toLowerCase())
+  if (!entry) return null
+  const [aliasName, cfg] = entry
+  if (!cfg || typeof cfg !== 'object') return null
+  const agentKind = normalizeAgentKind(cfg.agent)
+  if (!agentKind) return null
+  if (cfg.codexProfile !== undefined && cfg.codexProfile !== '') {
+    const profile = normalizeCodexProfile(cfg.codexProfile)
+    if (!profile) return null
+    return { agentKind, codexProfile: agentKind === 'codex' ? profile : undefined, agentAlias: aliasName.trim() }
+  }
+  return { agentKind, agentAlias: aliasName.trim() }
 }

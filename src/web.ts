@@ -8,7 +8,7 @@ import type { SessionStore } from './session-store.js'
 import {
   loadUserConfigFile,
   getDefaultAgent,
-  resolveNewSessionAgent,
+  resolveNewSessionAgentSelection,
   addCwdFavorite,
   removeCwdFavorite,
   expandHomePath,
@@ -16,7 +16,7 @@ import {
   type UserConfigFile,
 } from './config.js'
 import { log } from './logger.js'
-import { normalizeAgentKind, isValidEffort, EFFORT_LEVELS, type AgentKind } from './agent-backend.js'
+import { normalizeAgentKind, normalizeCodexProfile, isValidEffort, EFFORT_LEVELS, type AgentKind } from './agent-backend.js'
 import {
   scanAllClaudeSessions,
   readMessagesByUuidFromProjects,
@@ -982,6 +982,7 @@ export function startWebServer(opts: WebServerOptions): http.Server {
           resumeUuid?: unknown
           group?: unknown
           agent?: unknown
+          codexProfile?: unknown
           effort?: unknown
         } | null
         const cwd = typeof body?.cwd === 'string' ? body.cwd.trim() : ''
@@ -998,11 +999,22 @@ export function startWebServer(opts: WebServerOptions): http.Server {
           typeof body?.resumeUuid === 'string' && body.resumeUuid.trim()
             ? body.resumeUuid.trim()
             : undefined
-        const agentKind = resolveNewSessionAgent(body?.agent)
-        if (!agentKind) {
-          sendJson(res, 400, { ok: false, error: 'agent must be claude, codex or antigravity' })
+        const selection = resolveNewSessionAgentSelection(body?.agent)
+        if (!selection) {
+          sendJson(res, 400, { ok: false, error: 'agent must be claude, codex, codex:<profile>, antigravity or a configured agentAlias' })
           return
         }
+        const agentKind = selection.agentKind
+        const explicitProfile =
+          body?.codexProfile !== undefined && body.codexProfile !== ''
+            ? normalizeCodexProfile(body.codexProfile)
+            : undefined
+        if (body?.codexProfile !== undefined && body.codexProfile !== '' && !explicitProfile) {
+          sendJson(res, 400, { ok: false, error: 'invalid codexProfile' })
+          return
+        }
+        const codexProfile = agentKind === 'codex' ? (explicitProfile ?? selection.codexProfile) : undefined
+        const agentAlias = selection.agentAlias
         // Claude adaptive-reasoning depth. Reject unknown values so a typo
         // doesn't silently launch at the model default. Claude-only.
         let effort: string | undefined
@@ -1072,6 +1084,8 @@ export function startWebServer(opts: WebServerOptions): http.Server {
             label,
             resumeUuid,
             agentKind,
+            codexProfile,
+            agentAlias,
             effort,
             onProgress: progress,
           })
@@ -1109,6 +1123,8 @@ export function startWebServer(opts: WebServerOptions): http.Server {
                   tmuxName: entry.tmuxName,
                   claudeUuid: entry.claudeUuid,
                   agentKind: entry.agentKind,
+                  codexProfile: entry.codexProfile,
+                  agentAlias: entry.agentAlias,
                   agentSessionId: entry.agentSessionId,
                   label,
                   creator,

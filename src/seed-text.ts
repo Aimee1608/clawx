@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import type { AgentKind } from './agent-backend.js'
+import { formatAgentSpec, type AgentKind } from './agent-backend.js'
 import type { SendSource } from './tmux-orchestrator.js'
 
 export interface AskQuestionItem {
@@ -125,6 +125,7 @@ export function buildBotReplyCard(args: {
   text: string
   kind?: 'normal' | 'warning' | 'error'
   agentKind?: AgentKind
+  codexProfile?: string
   model?: string
   cwd?: string
   quotaSummary?: string
@@ -174,7 +175,14 @@ export function buildBotReplyCard(args: {
       : kind === 'warning'
         ? 'yellow'
         : 'blue'
-  const footer = args.agentKind === 'antigravity' ? 'Antigravity' : args.agentKind === 'codex' ? 'Codex' : 'Claude Code'
+  const footer =
+    args.agentKind === 'antigravity'
+      ? 'Antigravity'
+      : args.agentKind === 'codex'
+        ? args.codexProfile?.trim()
+          ? `Codex (${args.codexProfile.trim()})`
+          : 'Codex'
+        : 'Claude Code'
   const model = (args.model?.trim() || '模型未识别').replace(/\s+/g, ' ').slice(0, 200)
   const project = args.cwd ? path.basename(args.cwd) : undefined
   const quota = args.agentKind === 'claude' || args.agentKind === 'antigravity' ? args.quotaSummary?.trim() : undefined
@@ -260,6 +268,8 @@ export interface FormatSeedTextArgs {
   sessionId: string
   claudeUuid?: string
   agentKind?: AgentKind
+  codexProfile?: string
+  agentAlias?: string
   agentSessionId?: string
   /** Short user-supplied title; takes precedence over basename(cwd) as
    * the first line of the seed message. */
@@ -310,6 +320,7 @@ export function formatSeedText(args: FormatSeedTextArgs): string {
     .replace(',', '')
     .replace(/^\d{4}-/, '')
   const agentKind = args.agentKind ?? 'claude'
+  const agentSpec = formatAgentSpec(agentKind, args.codexProfile, args.agentAlias)
   const fullUuid = args.agentSessionId ?? args.claudeUuid ?? '(pending)'
   const tmuxName = args.tmuxName ?? `clawx-${args.sessionId}`
   // @-mention the operator so Lark auto-subscribes them to this new
@@ -330,7 +341,7 @@ export function formatSeedText(args: FormatSeedTextArgs): string {
       `💻 终端打开: tmux attach -t ${tmuxName}`,
       `📁 ${args.cwd}`,
       `🆔 sid: ${args.sessionId}`,
-      `🤖 agent: ${agentKind}`,
+      `🤖 agent: ${agentSpec}`,
       `${agentKind}: ${fullUuid}`,
     ].join('\n') + mentionLine
   )

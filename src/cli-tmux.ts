@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process'
 import http from 'node:http'
 import path from 'node:path'
 
-import type { AgentKind } from './agent-backend.js'
+import { formatAgentSpec, type AgentKind } from './agent-backend.js'
 import { TmuxSessionStore } from './tmux-session-store.js'
 import { locateCodexSession } from './codex-sessions.js'
 import { getDefaultAgent, loadUserConfigFile, resolveTmuxDir } from './config.js'
@@ -25,6 +25,8 @@ export interface RunTmuxOptions {
    * thread is created in. Omit to use the default group. */
   group?: string
   agent?: AgentKind
+  codexProfile?: string
+  agentAlias?: string
   /** Claude adaptive-reasoning depth (`--effort`). Claude-only. */
   effort?: string
 }
@@ -53,6 +55,9 @@ export async function runTmux(opts: RunTmuxOptions = {}): Promise<void> {
   const label = opts.label?.trim() || undefined
   const group = opts.group?.trim() || undefined
   const agent = opts.agent ?? getDefaultAgent()
+  const codexProfile = agent === 'codex' ? opts.codexProfile?.trim() || undefined : undefined
+  const agentAlias = opts.agentAlias?.trim() || undefined
+  const agentSpec = formatAgentSpec(agent, codexProfile, agentAlias)
   let cwd = (opts.cwd ?? '').trim()
 
   if (resumeUuid && !cwd) {
@@ -69,7 +74,7 @@ export async function runTmux(opts: RunTmuxOptions = {}): Promise<void> {
     if (!detected) {
       process.stderr.write(
         `✗ couldn't auto-detect cwd for ${agent} session ${resumeUuid}\n` +
-          `  retry with explicit cwd: xclaw tmux --agent ${agent} --resume ${resumeUuid} <cwd>\n`,
+          `  retry with explicit cwd: xclaw tmux --agent ${agentSpec} --resume ${resumeUuid} <cwd>\n`,
       )
       process.exit(1)
     }
@@ -84,13 +89,13 @@ export async function runTmux(opts: RunTmuxOptions = {}): Promise<void> {
 
   if (resumeUuid) {
     process.stdout.write(
-      `Resuming ${agent} session=${resumeUuid} (cwd=${cwd}) via daemon http://${host}:${port}…\n`,
+      `Resuming ${agentSpec} session=${resumeUuid} (cwd=${cwd}) via daemon http://${host}:${port}…\n`,
     )
   } else {
-    process.stdout.write(`Creating tmux ${agent} session for cwd=${cwd} via daemon http://${host}:${port}…\n`)
+    process.stdout.write(`Creating tmux ${agentSpec} session for cwd=${cwd} via daemon http://${host}:${port}…\n`)
   }
 
-  const body = JSON.stringify({ cwd, source: 'cli', resumeUuid, label, group, agent, effort: opts.effort, progress: true })
+  const body = JSON.stringify({ cwd, source: 'cli', resumeUuid, label, group, agent: agentSpec, codexProfile, effort: opts.effort, progress: true })
   const result = await new Promise<{ ok: boolean; entry?: any; error?: string }>(
     (resolve) => {
       const req = http.request(
@@ -165,6 +170,8 @@ export async function runTmux(opts: RunTmuxOptions = {}): Promise<void> {
     tmuxName: string
     claudeUuid?: string
     agentKind?: AgentKind
+    codexProfile?: string
+    agentAlias?: string
     agentSessionId?: string
     threadId?: string
     cwd: string
@@ -172,9 +179,11 @@ export async function runTmux(opts: RunTmuxOptions = {}): Promise<void> {
     createdAt?: string
   }
 
+  const entryAgentSpec = formatAgentSpec(entry.agentKind, entry.codexProfile, entry.agentAlias)
+
   process.stdout.write('\n')
   process.stdout.write(`✓ tmux session ready\n`)
-  process.stdout.write(`  agent:     ${entry.agentKind ?? 'claude'}\n`)
+  process.stdout.write(`  agent:     ${entryAgentSpec}\n`)
   process.stdout.write(`  sessionId: ${entry.sessionId}\n`)
   process.stdout.write(`  tmuxName:  ${entry.tmuxName}\n`)
   process.stdout.write(`  cwd:       ${entry.cwd}\n`)
@@ -273,13 +282,13 @@ export async function runTmux(opts: RunTmuxOptions = {}): Promise<void> {
     // Respawns a fresh process on the SAME conversation: context preserved
     // via --resume, and clawx re-binds this same Lark thread.
     process.stdout.write(
-      `  Resume:     xclaw solo --agent ${entry.agentKind ?? 'claude'} --resume ${resumeId}\n`,
+      `  Resume:     xclaw solo --agent ${entryAgentSpec} --resume ${resumeId}\n`,
     )
   } else if (!stillAlive) {
     // Session died before it ever bound an agent session id (nothing to
     // --resume) — the only way forward is a fresh start in the same cwd.
     process.stdout.write(
-      `  Recreate:   xclaw solo ${JSON.stringify(entry.cwd)} --agent ${entry.agentKind ?? 'claude'}\n`,
+      `  Recreate:   xclaw solo ${JSON.stringify(entry.cwd)} --agent ${entryAgentSpec}\n`,
     )
   }
   // Tear the session down completely: kills the tmux session if it's

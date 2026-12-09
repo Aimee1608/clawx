@@ -3,7 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { once } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultAgent, resolveNewSessionAgent } from './config.js'
+import { getDefaultAgent, resolveNewSessionAgent, resolveNewSessionAgentSelection } from './config.js'
+import { buildBotReplyCard, formatSeedText } from './seed-text.js'
 import { startWebServer } from './web.js'
 import { SessionStore } from './session-store.js'
 import { TmuxSessionStore } from './tmux-session-store.js'
@@ -36,6 +37,9 @@ describe('default agent configuration', () => {
     expect(resolveNewSessionAgent('codex')).toBe('codex')
     expect(resolveNewSessionAgent('invalid')).toBeNull()
     expect(resolveNewSessionAgent('agy')).toBe('antigravity')
+    expect(resolveNewSessionAgentSelection('codex:work')).toEqual({ agentKind: 'codex', codexProfile: 'work' })
+    expect(resolveNewSessionAgentSelection('codex:bad/name')).toBeNull()
+    expect(resolveNewSessionAgentSelection('invalid')).toBeNull()
   })
 
   it('reports invalid configured defaults rather than silently choosing a backend', () => {
@@ -44,11 +48,18 @@ describe('default agent configuration', () => {
   })
 
   it('applies configuration changes to new sessions and rejects invalid API updates', async () => {
-    fs.writeFileSync(configPath, JSON.stringify({ defaultAgent: 'codex', machineName: 'keep' }))
+    fs.writeFileSync(configPath, JSON.stringify({
+      defaultAgent: 'codex',
+      machineName: 'keep',
+      agentAliases: { 'codex-work': { agent: 'codex', codexProfile: 'work' } },
+    }))
     const store = new TmuxSessionStore({ persistPath: path.join(directory, 'tmux.json') })
     const create = vi.fn(async (opts: CreateOptions) => store.upsert({
       sessionId: opts.sessionId, tmuxName: opts.sessionId, cwd: opts.cwd,
-      agentKind: opts.agentKind, createdAt: new Date().toISOString(),
+      agentKind: opts.agentKind,
+      ...(opts.codexProfile ? { codexProfile: opts.codexProfile } : {}),
+      ...(opts.agentAlias ? { agentAlias: opts.agentAlias } : {}),
+      createdAt: new Date().toISOString(),
     }))
     const orchestrator = { create } as unknown as TmuxOrchestrator
     const server = startWebServer({ port: 0, host: '127.0.0.1', sessionStore: new SessionStore(),
@@ -66,6 +77,14 @@ describe('default agent configuration', () => {
       expect(first.entry.agentKind).toBe('codex')
       const explicit = await (await request('/api/tmux-sessions', { cwd: directory, sessionId: 'explicit', agent: 'claude', withThread: false })).json()
       expect(explicit.entry.agentKind).toBe('claude')
+      const profile = await (await request('/api/tmux-sessions', { cwd: directory, sessionId: 'profile', agent: 'codex:work', withThread: false })).json()
+      expect(profile.entry).toMatchObject({ agentKind: 'codex', codexProfile: 'work' })
+      const alias = await (await request('/api/tmux-sessions', { cwd: directory, sessionId: 'alias', agent: 'codex-work', withThread: false })).json()
+      expect(alias.entry).toMatchObject({ agentKind: 'codex', codexProfile: 'work', agentAlias: 'codex-work' })
+      expect(formatSeedText({ cwd: directory, sessionId: 'alias', agentKind: 'codex', codexProfile: 'work', agentAlias: 'codex-work', creator: 'cli' })).toContain('🤖 agent: codex-work')
+      expect(formatSeedText({ cwd: directory, sessionId: 'profile', agentKind: 'codex', codexProfile: 'work', creator: 'cli' })).toContain('🤖 agent: codex:work')
+      const card = buildBotReplyCard({ text: 'ok', agentKind: 'codex', codexProfile: 'work', model: 'gpt-5', cwd: directory }) as any
+      expect(card.body.elements[1].content).toContain('Codex (work)')
       expect((await request('/api/config', { defaultAgent: 'claude' })).status).toBe(200)
       const next = await (await request('/api/tmux-sessions', { cwd: directory, sessionId: 'next', withThread: false })).json()
       expect(next.entry.agentKind).toBe('claude')

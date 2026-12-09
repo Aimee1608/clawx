@@ -55,6 +55,8 @@ export interface CreateOptions {
   effort?: string
   /** Agent REPL to run. Omit to use the configured default. */
   agentKind?: AgentKind
+  codexProfile?: string
+  agentAlias?: string
   onProgress?: (message: string) => void
 }
 
@@ -201,6 +203,7 @@ function buildAgentLaunch(args: {
   claudeCmd: string
   codexCmd: string
   antigravityCmd: string
+  codexProfile?: string
   /** Claude adaptive-reasoning depth (--effort). Claude-only; validated
    * by the caller against EFFORT_LEVELS. */
   effort?: string
@@ -234,6 +237,7 @@ function buildAgentLaunch(args: {
   // startup-dialog dismissal doesn't recognize, so the REPL hangs (or exits
   // if the prompt gets stray input) and the tmux session dies — the
   // "codex 无响应" failure where Re-attach then can't find the session.
+  const profileArg = args.codexProfile?.trim() ? `-p ${shQ(args.codexProfile.trim())} ` : ''
   if (args.resumeId?.trim()) {
     const id = args.resumeId.trim()
     return {
@@ -241,7 +245,7 @@ function buildAgentLaunch(args: {
       bannerId: id,
       pendingSessionId: false,
       cmd:
-        `exec ${shQ(args.codexCmd)} -c check_for_update_on_startup=false ` +
+        `exec ${shQ(args.codexCmd)} ${profileArg}-c check_for_update_on_startup=false ` +
         `resume ${shQ(id)} ` +
         `--cd ${shQ(args.cwd)} ` +
         `--dangerously-bypass-approvals-and-sandbox ` +
@@ -254,7 +258,7 @@ function buildAgentLaunch(args: {
     bannerId: '(pending)',
     pendingSessionId: true,
     cmd:
-      `exec ${shQ(args.codexCmd)} -c check_for_update_on_startup=false ` +
+      `exec ${shQ(args.codexCmd)} ${profileArg}-c check_for_update_on_startup=false ` +
       `--cd ${shQ(args.cwd)} ` +
       `--dangerously-bypass-approvals-and-sandbox ` +
       `--dangerously-bypass-hook-trust ` +
@@ -299,7 +303,7 @@ async function waitSessionSettled(mgr: TmuxMgr, tmuxName: string, agentKind: Age
       if (/^>[^\n]*$/m.test(capture) && /\? for shortcuts|shift\+tab to cycle/.test(capture)) return
       continue
     }
-    const ready = /›/.test(capture) && /(?:\bGPT-[^\r\n·]+[ \t]+(?:default|low|medium|high|xhigh|max|ultra)[ \t]*·|model:\s+\S+)/i.test(capture)
+    const ready = /›/.test(capture) && /(?:^[ \t]*\S[^\r\n·]*[ \t]+(?:minimal|default|low|medium|high|xhigh|max|ultra)[ \t]*·|model:\s+\S+)/im.test(capture)
     if (agentKind === 'codex' && ready) {
       readySince ||= Date.now()
       if (Date.now() - readySince >= CODEX_READY_STABLE_MS) return
@@ -636,6 +640,8 @@ export function createTmuxOrchestrator(
 
       const tmuxName = nameFromSessionId(opts.sessionId)
       const isResume = !!opts.resumeUuid?.trim()
+      const codexProfile = agentKind === 'codex' ? (opts.codexProfile?.trim() || prior?.codexProfile) : undefined
+      const agentAlias = opts.agentAlias?.trim() || prior?.agentAlias
       const launch = buildAgentLaunch({
         agentKind,
         cwd: opts.cwd,
@@ -643,6 +649,7 @@ export function createTmuxOrchestrator(
         claudeCmd,
         codexCmd,
         antigravityCmd,
+        codexProfile,
         effort: opts.effort,
       })
       const agentSessionId = launch.agentSessionId
@@ -696,6 +703,8 @@ export function createTmuxOrchestrator(
         tmuxName,
         cwd: opts.cwd,
         agentKind,
+        ...(codexProfile ? { codexProfile } : {}),
+        ...(agentAlias ? { agentAlias } : {}),
         agentSessionId,
         agentSessionPending: launch.pendingSessionId,
         ...(agentKind === 'antigravity' && agentSessionId ? {
