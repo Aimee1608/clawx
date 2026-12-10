@@ -4,14 +4,14 @@
 
 ## 是什么
 
-- **`xclaw solo`** — 单 agent:把一个 claude(或 codex)会话跑在持久化 tmux 里,从终端、飞书话题、web 三端共用同一个 REPL。带 Stop-hook 回写、reactions 进度提示、cron 定时。
+- **`xclaw solo`** — 单 agent:把一个 claude、codex 或 antigravity 会话跑在持久化 tmux 里,从终端、飞书话题、web 三端共用同一个 REPL。带 Stop-hook 回写、reactions 进度提示、cron 定时。
 - **`xclaw room`** — 多 agent:基于 Claude Code 原生 Agent Teams 的协作房间,多个 agent(各有独立飞书 bot 身份)在飞书话题里对话、辩论,你随时插话。按**场景模板**(开发 / code review / 异常定位 / 头脑风暴 …)定制角色与流程。
 
 ## 特性
 
 - 三端互通:终端 tmux ↔ 飞书话题 ↔ web(查看历史)
 - 单 + 多 agent 统一在一个 CLI 下
-- claude + codex(异质模型)双后端
+- claude + codex(含 `codex:<profile>` 与自定义别名) + antigravity(`agy`) 多后端
 - 回合内流式(opt-in):claude 的中间叙述块实时投递到飞书,过程块(青绿 💭 卡)与最终答复(蓝色卡)一眼区分
 - 最终答复卡片底部以灰色小字显示项目名、Agent 和本轮模型；切换模型后按对应回复记录更新，不展示完整路径
 - 配置 AsterGate 额度查询后，Claude 最终回复签名附带各账号的 5 小时和周剩余额度，以及 5 小时额度重置倒计时；每次发送前读取网关快照，查询失败显示“额度暂不可用”
@@ -62,12 +62,14 @@ xclaw room init     # room 多 bot fleet 交互配置(校验 token + 探 open_id
 ### 单 agent
 
 ```bash
-xclaw solo [cwd]                # 新建会话并接管当前终端(tmux)
-xclaw solo --resume <uuid>      # 续接已有 claude 会话
-xclaw solo --agent codex [cwd]  # 用 codex 作后端
+xclaw solo [cwd]                         # 新建会话并接管当前终端(tmux)
+xclaw solo --resume <uuid>               # 续接已有会话
+xclaw solo --agent codex [cwd]           # 用 codex 作后端(支持 claude / codex / codex:<profile> / antigravity|agy / agentAliases)
+xclaw solo --agent codex:work [cwd]      # 以 Codex profile `work` 启动(`codex -p work`)
+xclaw solo --agent antigravity [cwd]     # 用 antigravity(简写 agy)作后端
 xclaw solo ls | kill <id> | prune
 xclaw daemon start | stop | status | logs   # 后台常驻(飞书长连接)
-xclaw web                       # 打开 web(查看会话与历史)
+xclaw web                                # 打开 web(查看会话与历史)
 ```
 
 ### 多 agent
@@ -165,13 +167,23 @@ Claude 额度签名使用 `config.json` 中的 `claudeQuota` 配置：
 
 [MIT](./LICENSE)
 
-### 默认 solo agent
+### 默认 solo agent 与 agentAliases
 
-在 `~/.config/clawx/config.json` 中设置 `"defaultAgent": "codex"` 或 `"defaultAgent": "claude"`。
+在 `~/.config/clawx/config.json` 中设置 `"defaultAgent": "codex"`、`"claude"` 或 `"antigravity"`。
 CLI `xclaw solo` / `xclaw tmux`、飞书 `/new-solo` 和 Web 新建 solo 会话共用该默认值。
 优先级：显式 `--agent` / API `agent` > 环境变量 `CLAWX_DEFAULT_AGENT` > `defaultAgent` > `claude`。
 Web 的 Configuration 中也可选择默认 agent；保存后对新建会话生效。
 已有会话不改变后端，`room` 仍使用 Claude Agent Teams。
+
+需要为特定 Codex profile 起短别名时，可在 `~/.config/clawx/config.json` 中配置 `agentAliases`（修改后重启 daemon 生效）：
+
+```json
+"agentAliases": {
+  "codex-work": { "agent": "codex", "codexProfile": "work" }
+}
+```
+
+配置后即可直接运行 `xclaw solo --agent codex-work [cwd]`（或在 API 中传 `"agent": "codex-work"`），会以 `codex -p work` 启动并在 `--resume` 时自动沿用该 profile。
 
 ## Antigravity CLI agent
 

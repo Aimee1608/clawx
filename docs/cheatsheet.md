@@ -16,7 +16,7 @@
 | `/kill` | 关闭该会话(= `xclaw kill <sid>`:杀 tmux + 删记录 + 话题发 🧹) |
 | `/model <名>` | 切换 claude 模型(如 `/model opus`)。撞用量上限卡死时用它从飞书切模型恢复,自动先退出限额对话框。上下文保留;切完重发上一条即可继续。claude-only |
 | `/new-solo <别名> [label]` | 在话题里直接建**新会话**(和私聊里同名命令一致,不影响当前会话)。`/new` 是等价别名。必须拦截:claude 把 `new` 注册成了 `/clear` 的别名,不拦会清空本会话上下文 |
-| 其它文字 / 图片 | 作为 prompt 发给这个会话的 claude / codex |
+| 其它文字 / 图片 | 作为 prompt 发给这个会话的当前后端（claude / codex / agy） |
 
 ## 二、飞书「私聊 bot」建 / 管理会话
 
@@ -44,9 +44,9 @@
 xclaw solo <别名|cwd>          起会话并 attach(Ctrl-b d 退出)
   --label "标题"               话题标题
   --group <名>                 话题落到命名群(config.tmuxThreadChats)
-  --agent codex                用 codex 而非默认 claude
+  --agent <后端>               claude | codex | codex:<profile> | antigravity(agy) | agentAliases 别名
   --effort <level>             claude 思考等级(仅 claude,见下)
-  --resume <uuid>              恢复被杀的会话,保留上下文
+  --resume <uuid>              恢复被杀的会话,保留上下文(Codex 会沿用原 profile)
 ```
 
 `--effort` 取值(浅 → 深):`low` / `medium` / `high` / `xhigh` / `max` / `ultracode`
@@ -68,6 +68,7 @@ xclaw daemon start|stop|status|logs   常驻进程(飞书长连接靠它)
 xclaw doctor                          自检:claude CLI / 代理 / config
 xclaw install-tmux-hook               装回写 hook(claude 答完回写飞书)
 xclaw install-codex-hook              codex 后端的 hook
+xclaw install-antigravity-hook        antigravity(agy) 后端的 hook
 ```
 
 ### room(多 agent 协作,基于 Agent Teams)
